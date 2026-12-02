@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Settings - Bank Statement Converter{% endblock %}
+{% block page_title %}Application Settings{% endblock %}
+{% block page_subtitle %}Konfigurasi pemrosesan, retensi file sementara, keamanan unggahan, dan status database{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-12 col-lg-7">
+    <div class="corp-card">
+      <div class="corp-card-header">
+        <h2 class="h6 fw-bold mb-0">Pengaturan Sistem &amp; Privasi Data</h2>
+      </div>
+      <div class="corp-card-body">
+        <form method="POST" action="{{ url_for('settings.settings_page') }}" class="d-grid gap-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="save_settings">
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Retensi File Sementara (Hari)</label>
+              <input type="number" name="file_retention_days" min="1" max="365" class="form-control" value="{{ settings_map.get('file_retention_days', '30') }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Batas Maksimum Ukuran Upload (MB)</label>
+              <input type="number" name="max_upload_size_mb" min="1" max="250" class="form-control" value="{{ settings_map.get('max_upload_size_mb', '50') }}">
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Format Tanggal Default</label>
+              {% set ddf = settings_map.get('default_date_format', 'auto') %}
+              <select name="default_date_format" class="form-select">
+                <option value="auto" {% if ddf == 'auto' %}selected{% endif %}>Otomatis</option>
+                <option value="DD/MM/YYYY" {% if ddf == 'DD/MM/YYYY' %}selected{% endif %}>DD/MM/YYYY</option>
+                <option value="MM/DD/YYYY" {% if ddf == 'MM/DD/YYYY' %}selected{% endif %}>MM/DD/YYYY</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Format Nominal Default</label>
+              {% set daf = settings_map.get('default_amount_format', 'auto') %}
+              <select name="default_amount_format" class="form-select">
+                <option value="auto" {% if daf == 'auto' %}selected{% endif %}>Otomatis</option>
+                <option value="id" {% if daf == 'id' %}selected{% endif %}>Indonesia (1.000.000,00)</option>
+                <option value="intl" {% if daf == 'intl' %}selected{% endif %}>Internasional (1,000,000.00)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="auto_cleanup_uploads" id="autoCleanup" {% if settings_map.get('auto_cleanup_uploads') == 'true' %}checked{% endif %}>
+            <label class="form-check-label small" for="autoCleanup">Aktifkan kebijakan pembersihan file sementara berdasarkan masa retensi</label>
+          </div>
+
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="require_review_warning" id="reqWarn" {% if settings_map.get('require_review_warning', 'true') == 'true' %}checked{% endif %}>
+            <label class="form-check-label small" for="reqWarn">Tampilkan modal peringatan sebelum export apabila masih ada transaksi Warning/Error</label>
+          </div>
+
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="multi_user_auth_enabled" id="multiUser" {% if settings_map.get('multi_user_auth_enabled') == 'true' %}checked{% endif %}>
+            <label class="form-check-label small" for="multiUser">Tandai mode persiapan autentikasi multi-user (untuk deployment server)</label>
+          </div>
+
+          <div class="text-end pt-2">
+            <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-5">
+    <div class="corp-card mb-4">
+      <div class="corp-card-header">
+        <h2 class="h6 fw-bold mb-0">Penyimpanan &amp; Pembersihan File</h2>
+      </div>
+      <div class="corp-card-body small">
+        <ul class="list-unstyled d-grid gap-2 mb-3">
+          <li class="d-flex justify-content-between"><span>Folder Uploads:</span><strong>{{ system_info.upload_size_mb }} MB</strong></li>
+          <li class="d-flex justify-content-between"><span>Folder Exports:</span><strong>{{ system_info.export_size_mb }} MB</strong></li>
+          <li class="d-flex justify-content-between"><span>Total Bank Profiles:</span><strong>{{ system_info.total_profiles }}</strong></li>
+          <li class="d-flex justify-content-between"><span>Total Riwayat Konversi:</span><strong>{{ system_info.total_conversions }}</strong></li>
+        </ul>
+
+        <div class="d-grid gap-2">
+          <form method="POST" action="{{ url_for('settings.settings_page') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="cleanup_temp">
+            <button type="submit" class="btn btn-outline-primary btn-sm w-100">Bersihkan File Kedaluwarsa Sekarang</button>
+          </form>
+          <form method="POST" action="{{ url_for('settings.settings_page') }}" onsubmit="return confirm('Hapus seluruh file sementara di folder uploads?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="purge_uploads">
+            <button type="submit" class="btn btn-outline-danger btn-sm w-100">Kosongkan Folder Uploads Sementara</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="corp-card">
+      <div class="corp-card-header">
+        <h2 class="h6 fw-bold mb-0">Informasi Database</h2>
+      </div>
+      <div class="corp-card-body small text-muted">
+        <div class="mb-1"><strong>Engine:</strong> SQLite (Skema siap migrasi MySQL via SQLAlchemy)</div>
+        <div class="text-break"><strong>Lokasi:</strong> <code>{{ system_info.db_uri }}</code></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

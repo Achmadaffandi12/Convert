@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}Upload Statement - Bank Statement Converter{% endblock %}
+{% block page_title %}Upload Bank Statement{% endblock %}
+{% block page_subtitle %}Unggah satu atau beberapa file Excel (.xlsx, .xls) maupun CSV (.csv) untuk dipindai otomatis{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-12 col-lg-8">
+    <div class="corp-card">
+      <div class="corp-card-header">
+        <h2 class="h6 fw-bold mb-0">Unggah File Rekening Koran</h2>
+        <span class="badge badge-soft-primary">Maks. {{ max_mb }} MB / file</span>
+      </div>
+      <div class="corp-card-body">
+        <form id="uploadForm" method="POST" action="{{ url_for('upload.upload_page') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="mb-3">
+            <label for="profileSelect" class="form-label fw-semibold">Profil Format Bank (Opsional)</label>
+            <select id="profileSelect" name="profile_id" class="form-select">
+              <option value="">Otomatis Kenali Profil Terbaik (Rekomendasi)</option>
+              {% for p in profiles %}
+              <option value="{{ p.id }}" {% if p.is_default %}selected{% endif %}>{{ p.bank_name }} — {{ p.profile_name }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Sistem tetap memindai nama header di seluruh worksheet secara otomatis tanpa meminta nomor baris.</div>
+          </div>
+
+          <div id="dropzone" class="dropzone-area mb-3">
+            <input id="fileInput" type="file" name="files" multiple accept=".xlsx,.xls,.csv" class="d-none">
+            <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-inline-flex align-items-center justify-content-center mb-3" style="width:54px;height:54px;">
+              <i data-lucide="upload-cloud" style="width:26px;height:26px;"></i>
+            </div>
+            <h3 class="h6 fw-bold mb-1">Tarik &amp; Lepas File di Sini, atau Klik untuk Memilih</h3>
+            <p class="text-muted small mb-0">Format yang didukung: <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code> &bull; Mendukung multi-file &amp; multi-worksheet</p>
+          </div>
+
+          <div id="clientErrorAlert" class="alert alert-danger d-none small"></div>
+
+          <div id="fileQueueContainer" class="d-none mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-semibold small text-uppercase text-muted">Daftar File Siap Dipindai (<span id="fileCount">0</span>)</span>
+              <button type="button" id="clearAllBtn" class="btn btn-sm btn-link text-danger text-decoration-none p-0">Hapus Semua</button>
+            </div>
+            <div id="fileList" class="list-group"></div>
+          </div>
+
+          <div id="uploadProgressWrap" class="d-none mb-3">
+            <div class="d-flex justify-content-between small mb-1">
+              <span class="fw-semibold">Mengunggah &amp; memindai struktur worksheet...</span>
+              <span id="uploadProgressPct">0%</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div id="uploadProgressBar" class="progress-bar bg-primary" role="progressbar" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-end gap-2">
+            <a href="{{ url_for('dashboard.index') }}" class="btn btn-outline-secondary">Batal</a>
+            <button type="submit" id="submitUploadBtn" class="btn btn-primary d-inline-flex align-items-center gap-2" disabled>
+              <i data-lucide="scan-search" style="width:16px;height:16px;"></i>
+              <span>Pindai Struktur File &amp; Lanjutkan</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-4">
+    <div class="corp-card mb-3">
+      <div class="corp-card-header">
+        <h2 class="h6 fw-bold mb-0">Alur Pemrosesan</h2>
+      </div>
+      <div class="corp-card-body small">
+        <ol class="ps-3 mb-0 d-grid gap-2 text-muted">
+          <li><strong class="text-dark">Upload Multi-Format:</strong> Unggah satu atau banyak file <code>.xlsx</code>, <code>.xls</code>, atau <code>.csv</code>.</li>
+          <li><strong class="text-dark">Worksheet &amp; Profile Check:</strong> Pilih worksheet secara eksplisit dan lihat hasil pengenalan profil otomatis.</li>
+          <li><strong class="text-dark">Automatic Header Scanner:</strong> Sistem menemukan seluruh header awal &amp; header berulang secara otomatis.</li>
+          <li><strong class="text-dark">Preview &amp; Audit:</strong> Verifikasi transaksi, tangani item <em>Review</em>, lalu ekspor Master Template 9 kolom.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="corp-card">
+      <div class="corp-card-header">
+        <h2 class="h6 fw-bold mb-0">Keamanan &amp; Privasi</h2>
+      </div>
+      <div class="corp-card-body small text-muted">
+        Seluruh pemrosesan dilakukan di server lokal aplikasi ini. Data rekening tidak dikirim ke layanan eksternal.
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const allowedExts = ["xlsx", "xls", "csv"];
+    const maxBytes = {{ max_mb }} * 1024 * 1024;
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileQueueContainer = document.getElementById("fileQueueContainer");
+    const fileList = document.getElementById("fileList");
+    const fileCount = document.getElementById("fileCount");
+    const clearAllBtn = document.getElementById("clearAllBtn");
+    const submitBtn = document.getElementById("submitUploadBtn");
+    const errAlert = document.getElementById("clientErrorAlert");
+    const form = document.getElementById("uploadForm");
+    const progressWrap = document.getElementById("uploadProgressWrap");
+    const progressBar = document.getElementById("uploadProgressBar");
+    const progressPct = document.getElementById("uploadProgressPct");
+
+    let selectedFiles = [];
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function showError(msg) {
+      errAlert.textContent = msg;
+      errAlert.classList.remove("d-none");
+    }
+
+    function clearError() {
+      errAlert.classList.add("d-none");
+      errAlert.textContent = "";
+    }
+
+    function addFiles(files) {
+      clearError();
+      const errs = [];
+      for (const f of files) {
+        const ext = f.name.split(".").pop().toLowerCase();
+        if (!allowedExts.includes(ext)) {
+          errs.push(`"${f.name}" ditolak: ekstensi harus .xlsx, .xls, atau .csv.`);
+          continue;
+        }
+        if (f.size === 0) {
+          errs.push(`"${f.name}" ditolak: file kosong.`);
+          continue;
+        }
+        if (f.size > maxBytes) {
+          errs.push(`"${f.name}" ditolak: ukuran melebihi {{ max_mb }} MB.`);
+          continue;
+        }
+        const exists = selectedFiles.some(x => x.name === f.name && x.size === f.size);
+        if (!exists) {
+          selectedFiles.push({ file: f, name: f.name, size: f.size, status: "Siap diunggah" });
+        }
+      }
+      if (errs.length) showError(errs.join(" "));
+      renderQueue();
+    }
+
+    function renderQueue() {
+      fileList.innerHTML = "";
+      fileCount.textContent = selectedFiles.length;
+      if (selectedFiles.length === 0) {
+        fileQueueContainer.classList.add("d-none");
+        submitBtn.disabled = true;
+        return;
+      }
+      fileQueueContainer.classList.remove("d-none");
+      submitBtn.disabled = false;
+
+      selectedFiles.forEach((item, idx) => {
+        const row = document.createElement("div");
+        row.className = "list-group-item d-flex align-items-center justify-content-between gap-2";
+        row.innerHTML = `
+          <div class="d-flex align-items-center gap-2 min-width-0">
+            <span class="badge badge-soft-primary text-uppercase">${item.name.split(".").pop()}</span>
+            <div class="text-truncate">
+              <div class="fw-semibold text-truncate">${item.name}</div>
+              <div class="small text-muted">${formatSize(item.size)} &bull; <span class="text-success">${item.status}</span></div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-danger remove-file-btn" data-idx="${idx}" title="Hapus file">Hapus</button>
+        `;
+        fileList.appendChild(row);
+      });
+
+      document.querySelectorAll(".remove-file-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const i = parseInt(btn.getAttribute("data-idx"), 10);
+          selectedFiles.splice(i, 1);
+          renderQueue();
+        });
+      });
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", e => {
+      e.preventDefault();
+      dropzone.classList.add("drag-over");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+    dropzone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropzone.classList.remove("drag-over");
+      if (e.dataTransfer.files) addFiles(e.dataTransfer.files);
+    });
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files) addFiles(fileInput.files);
+      fileInput.value = "";
+    });
+
+    clearAllBtn.addEventListener("click", () => {
+      selectedFiles = [];
+      clearError();
+      renderQueue();
+    });
+
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      if (selectedFiles.length === 0) return;
+
+      clearError();
+      submitBtn.disabled = true;
+      progressWrap.classList.remove("d-none");
+
+      const formData = new FormData();
+      formData.append("csrf_token", form.querySelector('input[name="csrf_token"]').value);
+      formData.append("profile_id", document.getElementById("profileSelect").value);
+      selectedFiles.forEach(item => formData.append("files", item.file));
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", form.action, true);
+      xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+
+      xhr.upload.addEventListener("progress", evt => {
+        if (evt.lengthComputable) {
+          const pct = Math.round((evt.loaded / evt.total) * 100);
+          progressBar.style.width = pct + "%";
+          progressPct.textContent = pct + "%";
+        }
+      });
+
+      xhr.onload = () => {
+        try {
+          const resp = JSON.parse(xhr.responseText);
+          if (xhr.status >= 200 && xhr.status < 300 && resp.ok) {
+            window.location.href = resp.redirect_url;
+          } else {
+            showError(resp.error || "Terjadi kesalahan saat mengunggah file.");
+            submitBtn.disabled = false;
+            progressWrap.classList.add("d-none");
+          }
+        } catch {
+          showError("Respons server tidak valid saat memproses unggahan.");
+          submitBtn.disabled = false;
+          progressWrap.classList.add("d-none");
+        }
+      };
+
+      xhr.onerror = () => {
+        showError("Koneksi ke server gagal saat mengunggah file.");
+        submitBtn.disabled = false;
+        progressWrap.classList.add("d-none");
+      };
+
+      xhr.send(formData);
+    });
+  })();
+</script>
+{% endblock %}

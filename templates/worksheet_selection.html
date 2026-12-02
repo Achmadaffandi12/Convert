@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Worksheet Selection - Bank Statement Converter{% endblock %}
+{% block page_title %}Pemilihan Worksheet &amp; Pengenalan Profil{% endblock %}
+{% block page_subtitle %}Periksa struktur worksheet yang ditemukan dan pilih worksheet yang akan diproses secara eksplisit{% endblock %}
+
+{% block content %}
+<form method="POST" action="{{ url_for('upload.worksheet_selection', batch_uuid=manifest.batch_uuid) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  {% for f in manifest.files %}
+  {% set f_idx = f.file_index %}
+  {% set best_match = f.profile_matches[0] if f.profile_matches else none %}
+  {% set preselected_pid = manifest.selected_profile_id or (best_match.profile_id if best_match and best_match.is_confident else '') %}
+
+  <div class="corp-card mb-4">
+    <div class="corp-card-header flex-wrap">
+      <div>
+        <h2 class="h6 fw-bold mb-0">{{ f.original_filename }}</h2>
+        <div class="small text-muted">{{ f.worksheets | length }} worksheet ditemukan &bull; {{ (f.file_size / 1024) | round(1) }} KB</div>
+      </div>
+      {% if best_match %}
+        {% if best_match.is_confident %}
+          <span class="badge badge-soft-success px-3 py-2">Profil Cocok: {{ best_match.bank_name }} ({{ best_match.confidence }}%)</span>
+        {% else %}
+          <span class="badge badge-soft-warning px-3 py-2">Kecocokan Rendah ({{ best_match.confidence }}%) — Disarankan Cek Mapping</span>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <div class="corp-card-body">
+      <!-- Profile Recognition Detail -->
+      {% if best_match %}
+      <div class="alert {% if best_match.is_confident %}alert-success{% else %}alert-warning{% endif %} bg-opacity-10 border mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+          <div>
+            <strong>Automatic Profile Recognition:</strong>
+            Kandidat terbaik adalah <strong>{{ best_match.bank_name }} — {{ best_match.profile_name }}</strong>
+            (Skor kecocokan: <strong>{{ best_match.confidence }}%</strong>, {{ best_match.headers_found }} header terdeteksi).
+          </div>
+        </div>
+        {% if best_match.warning_message %}
+        <div class="small text-danger fw-semibold mb-1">{{ best_match.warning_message }}</div>
+        {% endif %}
+        <div class="row g-2 small mt-1">
+          <div class="col-md-4">
+            <strong>Kolom Cocok ({{ best_match.matched_columns | length }}):</strong>
+            {% if best_match.matched_columns %}
+              <ul class="mb-0 ps-3">
+                {% for mc in best_match.matched_columns %}
+                <li>{{ mc.col_letter }}: <code>{{ mc.actual }}</code> &rarr; {{ mc.target }}</li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <span class="text-muted">Tidak ada</span>
+            {% endif %}
+          </div>
+          <div class="col-md-4">
+            <strong>Perubahan / Alias ({{ best_match.changed_columns | length }}):</strong>
+            {% if best_match.changed_columns %}
+              <ul class="mb-0 ps-3">
+                {% for cc in best_match.changed_columns %}
+                <li>{{ cc }}</li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <span class="text-muted">Sesuai nama standar</span>
+            {% endif %}
+          </div>
+          <div class="col-md-4">
+            <strong>Tidak Ditemukan ({{ best_match.missing_columns | length }}):</strong>
+            {% if best_match.missing_columns %}
+              <span class="text-danger">{{ best_match.missing_columns | join(', ') }}</span>
+            {% else %}
+              <span class="text-success">Semua kolom profil tersedia</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Processing options for this file -->
+      <div class="row g-3 mb-4">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold small">Gunakan Bank Profile</label>
+          <select name="profile_{{ f_idx }}" class="form-select form-select-sm">
+            <option value="">Deteksi Otomatis (Kamus Standar)</option>
+            {% for p in profiles %}
+            <option value="{{ p.id }}" {% if preselected_pid == p.id %}selected{% endif %}>{{ p.bank_name }} — {{ p.profile_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold small">Nama Bank (untuk Export)</label>
+          <input type="text" name="bank_name_{{ f_idx }}" class="form-control form-control-sm" value="{{ best_match.bank_name if best_match and best_match.is_confident else '' }}" placeholder="Otomatis dari profil / isi manual">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold small">Format Tanggal Sumber</label>
+          <select name="date_format_{{ f_idx }}" class="form-select form-select-sm">
+            <option value="auto">Otomatis (Tandai jika ambigu)</option>
+            <option value="DD/MM/YYYY">DD/MM/YYYY (Indonesia / UK)</option>
+            <option value="MM/DD/YYYY">MM/DD/YYYY (US / Internasional)</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label fw-semibold small">Format Nominal</label>
+          <select name="amount_format_{{ f_idx }}" class="form-select form-select-sm">
+            <option value="auto">Otomatis</option>
+            <option value="id">1.000.000,00 (ID)</option>
+            <option value="intl">1,000,000.00 (Intl)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Worksheet List & Preview -->
+      <h3 class="h6 fw-bold mb-2">Pilih Worksheet yang Akan Diproses</h3>
+      {% if f.worksheets | length > 1 %}
+      <div class="alert alert-info py-2 px-3 small mb-3">
+        File ini memiliki <strong>{{ f.worksheets | length }} worksheet</strong>. Hanya worksheet yang Anda centang yang akan diproses; worksheet yang tidak dipilih tidak akan digabungkan.
+      </div>
+      {% endif %}
+
+      <div class="d-grid gap-3">
+        {% for ws in f.worksheets %}
+        <div class="border rounded-3 p-3 bg-light bg-opacity-50">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="sheets_{{ f_idx }}" value="{{ ws.name }}" id="ws_{{ f_idx }}_{{ loop.index }}" {% if loop.first or f.worksheets|length == 1 %}checked{% endif %}>
+              <label class="form-check-label fw-bold" for="ws_{{ f_idx }}_{{ loop.index }}">
+                Worksheet: {{ ws.name }}
+              </label>
+            </div>
+            <div class="small text-muted">
+              {{ ws.max_row }} baris &bull; {{ ws.max_col }} kolom &bull; {{ ws.non_empty_rows }} baris terisi
+            </div>
+          </div>
+
+          {% if ws.preview_rows %}
+          <div class="table-responsive bg-white border rounded">
+            <table class="table table-sm table-bordered mb-0 small">
+              <tbody>
+                {% for prow in ws.preview_rows[:6] %}
+                <tr>
+                  <td class="bg-light text-muted text-center fw-semibold" style="width:45px;">R{{ prow.row_number }}</td>
+                  {% for col_l, val in prow.cells.items() %}
+                  <td><span class="text-muted me-1" style="font-size:0.7rem;">[{{ col_l }}]</span>{{ val }}</td>
+                  {% endfor %}
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="small text-muted fst-italic">Worksheet ini kosong.</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <a href="{{ url_for('upload.upload_page') }}" class="btn btn-outline-secondary">Kembali ke Upload</a>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="submit" name="action" value="manual_mapping" class="btn btn-outline-primary">
+        Buka Manual Column Mapping
+      </button>
+      <button type="submit" name="action" value="process" class="btn btn-primary">
+        Proses Worksheet Terpilih &amp; Preview
+      </button>
+    </div>
+  </div>
+</form>
+{% endblock %}

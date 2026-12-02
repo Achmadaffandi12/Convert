@@ -1,0 +1,321 @@
+:root {
+  --bsc-primary: #163A5F;
+  --bsc-primary-dark: #0F2945;
+  --bsc-secondary: #2563EB;
+  --bsc-bg: #F5F7FA;
+  --bsc-surface: #FFFFFF;
+  --bsc-text: #1E293B;
+  --bsc-muted: #64748B;
+  --bsc-border: #E2E8F0;
+  --bsc-success: #16A34A;
+  --bsc-warning: #F59E0B;
+  --bsc-danger: #DC2626;
+  --sidebar-width: 260px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--bsc-bg);
+  color: var(--bsc-text);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 0.925rem;
+  margin: 0;
+}
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Sidebar */
+.app-sidebar {
+  width: var(--sidebar-width);
+  background: var(--bsc-primary);
+  color: #E2E8F0;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 1030;
+  transition: transform 0.25s ease;
+}
+
+.sidebar-brand {
+  padding: 1.25rem 1.25rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sidebar-brand-title {
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.sidebar-brand-sub {
+  color: #93C5FD;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sidebar-nav {
+  padding: 1rem 0.75rem;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.sidebar-section-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94A3B8;
+  padding: 0.75rem 0.75rem 0.35rem;
+  font-weight: 600;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.5rem;
+  color: #CBD5E1;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.88rem;
+  margin-bottom: 0.2rem;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sidebar-link:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #FFFFFF;
+}
+
+.sidebar-link.active {
+  background: var(--bsc-secondary);
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+}
+
+.sidebar-footer {
+  padding: 0.9rem 1.2rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.76rem;
+  color: #94A3B8;
+}
+
+/* Main workspace */
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-topbar {
+  background: var(--bsc-surface);
+  border-bottom: 1px solid var(--bsc-border);
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+}
+
+.app-content {
+  padding: 1.5rem;
+  flex: 1;
+}
+
+/* Cards & Surfaces */
+.corp-card {
+  background: var(--bsc-surface);
+  border: 1px solid var(--bsc-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.corp-card-header {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--bsc-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.corp-card-body {
+  padding: 1.25rem;
+}
+
+.kpi-card {
+  background: var(--bsc-surface);
+  border: 1px solid var(--bsc-border);
+  border-radius: 0.75rem;
+  padding: 1.1rem 1.25rem;
+  height: 100%;
+  transition: border-color 0.15s ease;
+}
+
+.kpi-card:hover {
+  border-color: #CBD5E1;
+}
+
+.kpi-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--bsc-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpi-value {
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--bsc-text);
+  line-height: 1.2;
+  margin-top: 0.35rem;
+}
+
+.kpi-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Buttons */
+.btn-primary {
+  background-color: var(--bsc-primary);
+  border-color: var(--bsc-primary);
+}
+.btn-primary:hover, .btn-primary:focus {
+  background-color: var(--bsc-primary-dark);
+  border-color: var(--bsc-primary-dark);
+}
+
+.btn-secondary-accent {
+  background-color: var(--bsc-secondary);
+  border-color: var(--bsc-secondary);
+  color: #FFFFFF;
+}
+.btn-secondary-accent:hover {
+  background-color: #1D4ED8;
+  border-color: #1D4ED8;
+  color: #FFFFFF;
+}
+
+/* Dropzone */
+.dropzone-area {
+  border: 2px dashed #CBD5E1;
+  border-radius: 0.85rem;
+  background: #F8FAFC;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.dropzone-area.drag-over {
+  border-color: var(--bsc-secondary);
+  background: #EFF6FF;
+}
+
+/* Tables */
+.table-corp thead th {
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--bsc-border);
+  white-space: nowrap;
+}
+
+.table-corp tbody td {
+  vertical-align: middle;
+  border-color: #F1F5F9;
+  font-size: 0.875rem;
+}
+
+.col-separator-empty {
+  background: #F8FAFC;
+  width: 28px;
+  min-width: 28px;
+  text-align: center;
+  color: #CBD5E1;
+}
+
+.amount-cell {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Status pills */
+.badge-soft-success {
+  background: #DCFCE7;
+  color: #15803D;
+  font-weight: 600;
+}
+.badge-soft-warning {
+  background: #FEF3C7;
+  color: #B45309;
+  font-weight: 600;
+}
+.badge-soft-danger {
+  background: #FEE2E2;
+  color: #B91C1C;
+  font-weight: 600;
+}
+.badge-soft-primary {
+  background: #DBEAFE;
+  color: #1D4ED8;
+  font-weight: 600;
+}
+.badge-soft-neutral {
+  background: #F1F5F9;
+  color: #475569;
+  font-weight: 600;
+}
+
+/* Responsive mobile drawer */
+@media (max-width: 991.98px) {
+  .app-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translateX(-100%);
+  }
+  .app-sidebar.open {
+    transform: translateX(0);
+  }
+  .sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 1025;
+  }
+  .sidebar-backdrop.show {
+    display: block;
+  }
+  .app-content {
+    padding: 1rem;
+  }
+}

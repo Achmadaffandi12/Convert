@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Conversion History - Bank Statement Converter{% endblock %}
+{% block page_title %}Conversion History{% endblock %}
+{% block page_subtitle %}Riwayat konversi rekening koran yang tersimpan di database{% endblock %}
+
+{% block content %}
+<div class="corp-card mb-4">
+  <div class="corp-card-body">
+    <form method="GET" action="{{ url_for('history.history_list') }}" class="row g-2 align-items-center">
+      <div class="col-md-5">
+        <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Cari nama bank, profil, atau nama file sumber...">
+      </div>
+      <div class="col-md-3">
+        <select name="period" class="form-select">
+          <option value="all" {% if period == 'all' %}selected{% endif %}>Seluruh Periode</option>
+          <option value="today" {% if period == 'today' %}selected{% endif %}>Hari Ini</option>
+          <option value="week" {% if period == 'week' %}selected{% endif %}>7 Hari Terakhir</option>
+          <option value="month" {% if period == 'month' %}selected{% endif %}>30 Hari Terakhir</option>
+        </select>
+      </div>
+      <div class="col-md-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Terapkan Filter</button>
+        <a href="{{ url_for('history.history_list') }}" class="btn btn-outline-secondary">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="corp-card">
+  <div class="table-responsive">
+    <table class="table table-corp table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Tanggal Konversi</th>
+          <th>File Sumber</th>
+          <th>Bank &amp; Profil</th>
+          <th class="text-end">Sheet</th>
+          <th class="text-end">Header</th>
+          <th class="text-end">Transaksi</th>
+          <th class="text-end">Valid / Warning / Error</th>
+          <th>Status</th>
+          <th class="text-end">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if items %}
+          {% for item in items %}
+          <tr>
+            <td class="text-nowrap small">{{ item.conversion_date.strftime('%d/%m/%Y %H:%M') if item.conversion_date else '' }}</td>
+            <td>
+              <div class="fw-semibold">{{ item.source_filename }}</div>
+              {% if item.export_filename %}
+              <div class="small text-muted">Export: {{ item.export_filename }}</div>
+              {% endif %}
+            </td>
+            <td>
+              <div>{{ item.bank_name }}</div>
+              <div class="small text-muted">{{ item.profile_name }}</div>
+            </td>
+            <td class="text-end">{{ item.worksheets_processed }}</td>
+            <td class="text-end">{{ item.headers_found }}</td>
+            <td class="text-end fw-semibold">{{ item.total_transactions }}</td>
+            <td class="text-end small">
+              <span class="text-success">{{ item.valid_count }}</span> /
+              <span class="text-warning">{{ item.warning_count }}</span> /
+              <span class="text-danger">{{ item.error_count }}</span>
+            </td>
+            <td>
+              {% if item.status == 'Completed' %}
+                <span class="badge badge-soft-success">Completed</span>
+              {% elif item.status == 'Review Required' %}
+                <span class="badge badge-soft-warning">Review Required</span>
+              {% else %}
+                <span class="badge badge-soft-neutral">{{ item.status }}</span>
+              {% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="{{ url_for('preview.preview_conversion', conversion_id=item.id) }}" class="btn btn-sm btn-outline-primary">Detail</a>
+              <a href="{{ url_for('preview.export_conversion', conversion_id=item.id, fmt='xlsx') }}" class="btn btn-sm btn-outline-success">Excel</a>
+              <form method="POST" action="{{ url_for('history.delete_history', conversion_id=item.id) }}" class="d-inline" onsubmit="return confirm('Hapus riwayat konversi ini beserta data auditnya?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Hapus</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="9" class="text-center py-5 text-muted">Belum ada riwayat konversi yang cocok dengan filter.</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if total_pages > 1 %}
+  <div class="corp-card-body border-top d-flex justify-content-between align-items-center">
+    <div class="small text-muted">Total {{ total }} riwayat &bull; Halaman {{ page }} / {{ total_pages }}</div>
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('history.history_list', page=page-1, q=q, period=period) }}">Prev</a>
+        </li>
+        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('history.history_list', page=page+1, q=q, period=period) }}">Next</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

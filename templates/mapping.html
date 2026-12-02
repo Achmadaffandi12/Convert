@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Manual Column Mapping - Bank Statement Converter{% endblock %}
+{% block page_title %}Manual Column Mapping{% endblock %}
+{% block page_subtitle %}Periksa, perbaiki, atau petakan kolom sumber ke Master Template dan simpan sebagai Bank Format Profile{% endblock %}
+
+{% block content %}
+<form method="POST" action="{{ url_for('mapping.manual_mapping', batch_uuid=batch_uuid) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if conversion_id %}
+  <input type="hidden" name="conversion_id" value="{{ conversion_id }}">
+  {% endif %}
+
+  {% for fdata in file_mapping_data %}
+  <div class="corp-card mb-4">
+    <div class="corp-card-header">
+      <div>
+        <h2 class="h6 fw-bold mb-0">{{ fdata.file.original_filename }}</h2>
+        <div class="small text-muted">
+          {% if fdata.used_fallback %}
+            Header tidak terdeteksi otomatis; menampilkan baris pertama yang terisi untuk pemetaan manual.
+          {% else %}
+            Menampilkan kolom unik yang terdeteksi di seluruh segmen tabel.
+          {% endif %}
+        </div>
+      </div>
+      <span class="badge badge-soft-primary">{{ fdata.columns | length }} Kolom Sumber</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-corp mb-0">
+        <thead>
+          <tr>
+            <th>Kolom</th>
+            <th>Source Column</th>
+            <th>Sampel Data</th>
+            <th>Target Column (Master Template)</th>
+            <th>Variasi Alias (Opsional)</th>
+            <th class="text-center">Wajib</th>
+            <th class="text-end">Reset</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for col in fdata.columns %}
+          {% set c_idx = loop.index0 %}
+          <tr>
+            <td><span class="badge badge-soft-neutral">{{ col.col_letter }}</span></td>
+            <td>
+              <input type="text" name="source_header[]" class="form-control form-control-sm fw-semibold" value="{{ col.source_header }}" readonly>
+            </td>
+            <td class="small text-muted" style="max-width:220px;">
+              {% if col.samples %}
+                {{ col.samples | join(' | ') }}
+              {% else %}
+                <span class="fst-italic">Tidak ada sampel</span>
+              {% endif %}
+            </td>
+            <td>
+              <select name="target_header[]" class="form-select form-select-sm target-select">
+                <option value="">-- Abaikan / Tidak Dipetakan --</option>
+                <option value="__IGNORE__">-- Abaikan Secara Eksplisit --</option>
+                {% for tf in target_fields %}
+                <option value="{{ tf.label }}" {% if col.target_name == tf.label %}selected{% endif %}>{{ tf.label }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <input type="text" name="aliases_col[]" class="form-control form-control-sm" placeholder="Contoh: Alias 1, Alias 2">
+            </td>
+            <td class="text-center">
+              <input type="checkbox" name="required_col[]" value="{{ c_idx }}" class="form-check-input" {% if col.required %}checked{% endif %}>
+            </td>
+            <td class="text-end">
+              <button type="button" class="btn btn-sm btn-outline-secondary clear-mapping-btn">Kosongkan</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="corp-card mb-4">
+    <div class="corp-card-header">
+      <h2 class="h6 fw-bold mb-0">Pengaturan Format &amp; Penyimpanan Bank Profile</h2>
+    </div>
+    <div class="corp-card-body">
+      <div class="row g-3 mb-3">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Format Tanggal</label>
+          <select name="date_format" class="form-select form-select-sm">
+            <option value="auto">Otomatis</option>
+            <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+            <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Format Nominal</label>
+          <select name="amount_format" class="form-select form-select-sm">
+            <option value="auto">Otomatis</option>
+            <option value="id">1.000.000,00 (ID)</option>
+            <option value="intl">1,000,000.00 (Intl)</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Gunakan Profil Dasar (Opsional)</label>
+          <select name="profile_id" class="form-select form-select-sm">
+            <option value="">Mapping Manual Ini</option>
+            {% for p in profiles %}
+            <option value="{{ p.id }}">{{ p.bank_name }} — {{ p.profile_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="border rounded-3 p-3 bg-light bg-opacity-50">
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="save_as_profile" id="saveProfileChk">
+          <label class="form-check-label fw-semibold" for="saveProfileChk">Simpan mapping ini sebagai Bank Format Profile baru</label>
+        </div>
+        <div class="row g-2" id="newProfileFields">
+          <div class="col-md-6">
+            <input type="text" name="new_bank_name" class="form-control form-control-sm" placeholder="Nama Bank (mis. Bank Mandiri)">
+          </div>
+          <div class="col-md-6">
+            <input type="text" name="new_profile_name" class="form-control form-control-sm" placeholder="Nama Profil (mis. Mandiri Corporate Giro)">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex justify-content-between">
+    <a href="{{ url_for('upload.worksheet_selection', batch_uuid=batch_uuid) }}" class="btn btn-outline-secondary">Kembali ke Worksheet Selection</a>
+    <button type="submit" class="btn btn-primary">Terapkan Mapping &amp; Proses Transaksi</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll(".clear-mapping-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const sel = btn.closest("tr").querySelector(".target-select");
+      if (sel) sel.value = "";
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Bank Statement Converter{% endblock %}
+{% block page_title %}Financial Operations Dashboard{% endblock %}
+{% block page_subtitle %}Ringkasan konversi dan pemrosesan transaksi aktual dari database{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+  <div class="btn-group shadow-sm" role="group" aria-label="Filter Periode">
+    <a href="{{ url_for('dashboard.index', period='today') }}" class="btn btn-sm {% if period == 'today' %}btn-primary{% else %}btn-light border{% endif %}">Hari Ini</a>
+    <a href="{{ url_for('dashboard.index', period='week') }}" class="btn btn-sm {% if period == 'week' %}btn-primary{% else %}btn-light border{% endif %}">Minggu Ini</a>
+    <a href="{{ url_for('dashboard.index', period='month') }}" class="btn btn-sm {% if period == 'month' %}btn-primary{% else %}btn-light border{% endif %}">Bulan Ini</a>
+    <a href="{{ url_for('dashboard.index', period='all') }}" class="btn btn-sm {% if period == 'all' %}btn-primary{% else %}btn-light border{% endif %}">Seluruh Periode</a>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('upload.upload_page') }}" class="btn btn-sm btn-secondary-accent d-inline-flex align-items-center gap-1">
+      <i data-lucide="upload" style="width:15px;height:15px;"></i> Upload New Statement
+    </a>
+    <a href="{{ url_for('history.history_list') }}" class="btn btn-sm btn-outline-secondary bg-white d-inline-flex align-items-center gap-1">
+      <i data-lucide="history" style="width:15px;height:15px;"></i> View Conversion History
+    </a>
+    <a href="{{ url_for('profiles.profiles_list') }}" class="btn btn-sm btn-outline-secondary bg-white d-inline-flex align-items-center gap-1">
+      <i data-lucide="building-2" style="width:15px;height:15px;"></i> Manage Bank Profiles
+    </a>
+  </div>
+</div>
+
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-sm-6 col-xl-4">
+    <div class="kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="kpi-label">File Dikonversi</div>
+        <div class="kpi-value">{{ stats.total_files }}</div>
+        <div class="small text-muted mt-1">Total berkas pada periode terpilih</div>
+      </div>
+      <div class="kpi-icon bg-primary bg-opacity-10 text-primary">
+        <i data-lucide="file-spreadsheet" style="width:20px;height:20px;"></i>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-4">
+    <div class="kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="kpi-label">Total Transaksi Diproses</div>
+        <div class="kpi-value">{{ stats.total_transactions }}</div>
+        <div class="small text-muted mt-1">Seluruh baris transaksi terstandarisasi</div>
+      </div>
+      <div class="kpi-icon" style="background:#EFF6FF;color:#2563EB;">
+        <i data-lucide="arrow-left-right" style="width:20px;height:20px;"></i>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-4">
+    <div class="kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="kpi-label">Perlu Pemeriksaan</div>
+        <div class="kpi-value {% if stats.review_transactions > 0 %}text-warning{% endif %}">{{ stats.review_transactions }}</div>
+        <div class="small text-muted mt-1">Transaksi berstatus Warning / Error</div>
+      </div>
+      <div class="kpi-icon" style="background:#FEF3C7;color:#D97706;">
+        <i data-lucide="alert-circle" style="width:20px;height:20px;"></i>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-sm-6 col-xl-4">
+    <div class="kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="kpi-label">Transaksi Debit (DB)</div>
+        <div class="kpi-value text-danger">{{ stats.total_debit }}</div>
+        <div class="small text-muted mt-1">Akumulasi: {{ stats.total_debit_amount | format_idr }}</div>
+      </div>
+      <div class="kpi-icon" style="background:#FEE2E2;color:#DC2626;">
+        <i data-lucide="trending-down" style="width:20px;height:20px;"></i>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-4">
+    <div class="kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="kpi-label">Transaksi Credit (CR)</div>
+        <div class="kpi-value text-success">{{ stats.total_credit }}</div>
+        <div class="small text-muted mt-1">Akumulasi: {{ stats.total_credit_amount | format_idr }}</div>
+      </div>
+      <div class="kpi-icon" style="background:#DCFCE7;color:#16A34A;">
+        <i data-lucide="trending-up" style="width:20px;height:20px;"></i>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-4">
+    <div class="kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="kpi-label">Bank Profiles Aktif</div>
+        <div class="kpi-value">{{ stats.total_profiles }}</div>
+        <div class="small text-muted mt-1">Konfigurasi format bank tersimpan</div>
+      </div>
+      <div class="kpi-icon bg-secondary bg-opacity-10 text-secondary">
+        <i data-lucide="layers" style="width:20px;height:20px;"></i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chart & Recent Conversions -->
+<div class="row g-4">
+  <div class="col-12 col-xl-5">
+    <div class="corp-card h-100">
+      <div class="corp-card-header">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Aktivitas Konversi</h2>
+          <div class="small text-muted">Jumlah transaksi Debit & Credit terproses</div>
+        </div>
+      </div>
+      <div class="corp-card-body">
+        {% if chart_data.labels %}
+        <div style="height: 290px;">
+          <canvas id="activityChart"></canvas>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+          <i data-lucide="bar-chart-3" style="width:36px;height:36px;opacity:0.4;"></i>
+          <p class="mt-2 mb-0 small">Belum ada aktivitas konversi pada periode ini. Unggah rekening koran untuk melihat grafik aktual.</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-7">
+    <div class="corp-card h-100">
+      <div class="corp-card-header">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Riwayat Konversi Terbaru</h2>
+          <div class="small text-muted">Catatan proses aktual dari database</div>
+        </div>
+        <a href="{{ url_for('history.history_list') }}" class="btn btn-sm btn-link text-decoration-none p-0">Lihat Semua</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-corp table-hover mb-0">
+          <thead>
+            <tr>
+              <th>File Sumber</th>
+              <th>Bank / Profil</th>
+              <th class="text-end">Transaksi</th>
+              <th>Status</th>
+              <th class="text-end">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if recent_conversions %}
+              {% for item in recent_conversions %}
+              <tr>
+                <td>
+                  <div class="fw-semibold text-truncate" style="max-width: 200px;" title="{{ item.source_filename }}">{{ item.source_filename }}</div>
+                  <div class="small text-muted">{{ item.conversion_date.strftime('%d/%m/%Y %H:%M') if item.conversion_date else '' }}</div>
+                </td>
+                <td>
+                  <div>{{ item.bank_name }}</div>
+                  <div class="small text-muted">{{ item.profile_name }}</div>
+                </td>
+                <td class="text-end">
+                  <span class="fw-semibold">{{ item.total_transactions }}</span>
+                  {% if item.warning_count > 0 or item.error_count > 0 %}
+                  <div class="small text-warning">{{ item.warning_count + item.error_count }} review</div>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if item.status == 'Completed' %}
+                    <span class="badge badge-soft-success rounded-pill px-2 py-1">Completed</span>
+                  {% elif item.status == 'Review Required' %}
+                    <span class="badge badge-soft-warning rounded-pill px-2 py-1">Review Required</span>
+                  {% else %}
+                    <span class="badge badge-soft-neutral rounded-pill px-2 py-1">{{ item.status }}</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">
+                  <a href="{{ url_for('preview.preview_conversion', conversion_id=item.id) }}" class="btn btn-sm btn-outline-primary">Preview</a>
+                </td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="5" class="text-center py-5 text-muted">
+                  Belum ada file yang dikonversi. Klik <strong>Upload New Statement</strong> untuk memulai.
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% if chart_data.labels %}
+<script>
+  const ctx = document.getElementById("activityChart");
+  if (ctx) {
+    new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: {{ chart_data.labels | tojson }},
+        datasets: [
+          {
+            label: "Debit (DB)",
+            data: {{ chart_data.debit | tojson }},
+            backgroundColor: "#DC2626",
+            borderRadius: 4
+          },
+          {
+            label: "Credit (CR)",
+            data: {{ chart_data.credit | tojson }},
+            backgroundColor: "#16A34A",
+            borderRadius: 4
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "bottom" }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0 } }
+        }
+      }
+    });
+  }
+</script>
+{% endif %}
+{% endblock %}

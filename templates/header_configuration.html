@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}Header Configuration - Bank Statement Converter{% endblock %}
+{% block page_title %}Header Configuration Manager{% endblock %}
+{% block page_subtitle %}Kelola nama header sumber, alias variasi penamaan, dan status Wajib/Opsional tanpa konfigurasi nomor baris{% endblock %}
+
+{% block content %}
+<div class="corp-card mb-4">
+  <div class="corp-card-body">
+    <form method="GET" action="{{ url_for('mapping.header_configuration') }}" class="row g-2 align-items-end">
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold">Pilih Bank Profile untuk Dikelola</label>
+        <select name="profile_id" class="form-select" onchange="this.form.submit()">
+          {% for p in profiles %}
+          <option value="{{ p.id }}" {% if selected_profile and selected_profile.id == p.id %}selected{% endif %}>
+            {{ p.bank_name }} — {{ p.profile_name }}{% if p.is_default %} (Default){% endif %}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6 text-md-end">
+        <a href="{{ url_for('profiles.profiles_list') }}" class="btn btn-outline-secondary">Lihat Daftar Bank Profiles</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<form method="POST" action="{{ url_for('mapping.header_configuration') }}" id="headerConfigForm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="profile_id" value="{{ selected_profile.id if selected_profile else '' }}">
+
+  <div class="corp-card mb-4">
+    <div class="corp-card-header">
+      <h2 class="h6 fw-bold mb-0">Informasi Bank Format Profile</h2>
+      <span class="badge badge-soft-primary">Automatic Header Detection (Tanpa Nomor Baris)</span>
+    </div>
+    <div class="corp-card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Nama Bank</label>
+          <input type="text" name="bank_name" class="form-control" required value="{{ selected_profile.bank_name if selected_profile else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Nama Profil</label>
+          <input type="text" name="profile_name" class="form-control" required value="{{ selected_profile.profile_name if selected_profile else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Petunjuk Nama Worksheet (Opsional)</label>
+          <input type="text" name="sheet_name" class="form-control" value="{{ selected_profile.sheet_name if selected_profile else '' }}" placeholder="Contoh: Mutasi / Statement">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Deskripsi Profil</label>
+          <input type="text" name="description" class="form-control" value="{{ selected_profile.description if selected_profile else '' }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold">Format Tanggal</label>
+          <select name="date_format" class="form-select">
+            {% set df = selected_profile.date_format if selected_profile else 'auto' %}
+            <option value="auto" {% if df == 'auto' %}selected{% endif %}>Otomatis</option>
+            <option value="DD/MM/YYYY" {% if df == 'DD/MM/YYYY' %}selected{% endif %}>DD/MM/YYYY</option>
+            <option value="MM/DD/YYYY" {% if df == 'MM/DD/YYYY' %}selected{% endif %}>MM/DD/YYYY</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold">Format Nominal</label>
+          <select name="amount_format" class="form-select">
+            {% set af = selected_profile.amount_format if selected_profile else 'auto' %}
+            <option value="auto" {% if af == 'auto' %}selected{% endif %}>Otomatis</option>
+            <option value="id" {% if af == 'id' %}selected{% endif %}>1.000.000,00 (ID)</option>
+            <option value="intl" {% if af == 'intl' %}selected{% endif %}>1,000,000.00 (Intl)</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold">Konvensi DB/CR</label>
+          {% set dcr = selected_profile.get_debit_credit_rules().get('mode', 'db_cr_column') if selected_profile else 'db_cr_column' %}
+          <select name="dc_mode" class="form-select">
+            <option value="db_cr_column" {% if dcr == 'db_cr_column' %}selected{% endif %}>Kolom DB/CR</option>
+            <option value="split_columns" {% if dcr == 'split_columns' %}selected{% endif %}>Kolom Debit/Credit Terpisah</option>
+            <option value="signed_amount" {% if dcr == 'signed_amount' %}selected{% endif %}>Nominal (+/-)</option>
+            <option value="auto" {% if dcr == 'auto' %}selected{% endif %}>Otomatis</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap gap-4 mt-3 pt-3 border-top small">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="allow_repeated_headers" id="allowRep" {% if detection_opts.get('allow_repeated_headers', True) %}checked{% endif %}>
+          <label class="form-check-label" for="allowRep">Deteksi Header Berulang dalam Satu Worksheet</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="trim_whitespace" id="trimWs" {% if detection_opts.get('trim_whitespace', True) %}checked{% endif %}>
+          <label class="form-check-label" for="trimWs">Normalisasi Spasi &amp; Tab Otomatis</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="case_sensitive" id="caseSens" {% if detection_opts.get('case_sensitive', False) %}checked{% endif %}>
+          <label class="form-check-label" for="caseSens">Peka Huruf Besar/Kecil (Case Sensitive)</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="corp-card mb-4">
+    <div class="corp-card-header">
+      <div>
+        <h2 class="h6 fw-bold mb-0">Daftar Header Sumber &amp; Mapping Master Template</h2>
+        <div class="small text-muted">Tambahkan variasi nama header (pisahkan dengan koma) agar variasi dari bank tetap dikenali otomatis</div>
+      </div>
+      <button type="button" id="addHeaderRowBtn" class="btn btn-sm btn-outline-primary">+ Tambah Header</button>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-corp mb-0" id="headerMappingTable">
+        <thead>
+          <tr>
+            <th>Source Header</th>
+            <th>Target Master Template</th>
+            <th>Variasi Nama / Aliases (pisahkan koma)</th>
+            <th class="text-center">Wajib</th>
+            <th class="text-center">Aktif</th>
+            <th class="text-end">Hapus</th>
+          </tr>
+        </thead>
+        <tbody id="headerRowsBody">
+          {% for h in current_headers %}
+          {% set r_idx = loop.index0 %}
+          <tr>
+            <td>
+              <input type="text" name="source_name[]" class="form-control form-control-sm" value="{{ h.source_name }}" required>
+            </td>
+            <td>
+              <select name="target_name[]" class="form-select form-select-sm" required>
+                {% for tf in target_fields %}
+                <option value="{{ tf.label }}" {% if h.target_name == tf.label %}selected{% endif %}>{{ tf.label }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <input type="text" name="aliases[]" class="form-control form-control-sm" value="{{ (h.aliases or []) | join(', ') }}" placeholder="Trx Date, Tanggal Transaksi">
+            </td>
+            <td class="text-center">
+              <input type="checkbox" name="required_idx[]" value="{{ r_idx }}" class="form-check-input req-chk" {% if h.required %}checked{% endif %}>
+            </td>
+            <td class="text-center">
+              <input type="checkbox" name="enabled_idx[]" value="{{ r_idx }}" class="form-check-input en-chk" {% if h.get('enabled', True) %}checked{% endif %}>
+            </td>
+            <td class="text-end">
+              <button type="button" class="btn btn-sm btn-outline-danger remove-hdr-btn">Hapus</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap justify-content-end gap-2">
+    <button type="submit" name="action" value="save_as_new" class="btn btn-outline-primary">Simpan Sebagai Profil Baru</button>
+    <button type="submit" name="action" value="save_existing" class="btn btn-primary">Simpan Perubahan Profil</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const tbody = document.getElementById("headerRowsBody");
+    const addBtn = document.getElementById("addHeaderRowBtn");
+    const targetOptions = [
+      {% for tf in target_fields %}
+      "{{ tf.label }}",
+      {% endfor %}
+    ];
+
+    function reindexCheckboxes() {
+      const rows = tbody.querySelectorAll("tr");
+      rows.forEach((tr, idx) => {
+        const req = tr.querySelector(".req-chk");
+        const en = tr.querySelector(".en-chk");
+        if (req) req.value = String(idx);
+        if (en) en.value = String(idx);
+      });
+    }
+
+    tbody.addEventListener("click", e => {
+      if (e.target.classList.contains("remove-hdr-btn")) {
+        e.target.closest("tr").remove();
+        reindexCheckboxes();
+      }
+    });
+
+    addBtn.addEventListener("click", () => {
+      const idx = tbody.querySelectorAll("tr").length;
+      const optsHtml = targetOptions.map(t => `<option value="${t}">${t}</option>`).join("");
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><input type="text" name="source_name[]" class="form-control form-control-sm" placeholder="Nama Header Sumber" required></td>
+        <td><select name="target_name[]" class="form-select form-select-sm" required>${optsHtml}</select></td>
+        <td><input type="text" name="aliases[]" class="form-control form-control-sm" placeholder="Alias1, Alias2"></td>
+        <td class="text-center"><input type="checkbox" name="required_idx[]" value="${idx}" class="form-check-input req-chk"></td>
+        <td class="text-center"><input type="checkbox" name="enabled_idx[]" value="${idx}" class="form-check-input en-chk" checked></td>
+        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger remove-hdr-btn">Hapus</button></td>
+      `;
+      tbody.appendChild(tr);
+      reindexCheckboxes();
+    });
+  })();
+</script>
+{% endblock %}

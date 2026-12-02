@@ -1,0 +1,465 @@
+{% extends "base.html" %}
+{% block title %}Preview &amp; Validation - Bank Statement Converter{% endblock %}
+{% block page_title %}Preview &amp; Validasi Transaksi{% endblock %}
+{% block page_subtitle %}{{ conversion.source_filename }} &bull; {{ conversion.bank_name }} ({{ conversion.profile_name }}){% endblock %}
+
+{% block content %}
+{% if batch_siblings | length > 1 %}
+<div class="corp-card mb-3 p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+  <span class="small fw-semibold text-muted">File dalam batch ini:</span>
+  {% for sib in batch_siblings %}
+  <a href="{{ url_for('preview.preview_conversion', conversion_id=sib.id) }}" class="btn btn-sm {% if sib.id == conversion.id %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+    {{ sib.source_filename }}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Summary KPI Strip -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-2">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Transaksi</div>
+      <div class="kpi-value">{{ conversion.total_transactions }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2">
+    <div class="kpi-card">
+      <div class="kpi-label">Valid</div>
+      <div class="kpi-value text-success">{{ conversion.valid_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2">
+    <div class="kpi-card">
+      <div class="kpi-label">Perlu Review</div>
+      <div class="kpi-value text-warning">{{ conversion.warning_count + conversion.error_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2">
+    <div class="kpi-card">
+      <div class="kpi-label">Header Ditemukan</div>
+      <div class="kpi-value">{{ conversion.headers_found }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Debit</div>
+      <div class="kpi-value text-danger" style="font-size:1.15rem;">{{ conversion.total_debit_amount | format_idr }}</div>
+      <div class="small text-muted">{{ conversion.debit_count }} trx</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Credit</div>
+      <div class="kpi-value text-success" style="font-size:1.15rem;">{{ conversion.total_credit_amount | format_idr }}</div>
+      <div class="small text-muted">{{ conversion.credit_count }} trx</div>
+    </div>
+  </div>
+</div>
+
+<!-- Export & Action Toolbar -->
+<div class="corp-card mb-4 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('mapping.manual_mapping', batch_uuid=conversion.batch_uuid, conversion_id=conversion.id) }}" class="btn btn-sm btn-outline-primary">
+      Perbaiki Column Mapping
+    </a>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#detectionReportCollapse">
+      Toggle Detection Report
+    </button>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('preview.export_conversion', conversion_id=conversion.id, fmt='report') }}" class="btn btn-sm btn-outline-secondary">
+      Download Validation Report
+    </a>
+    {% if (conversion.warning_count > 0 or conversion.error_count > 0) and require_review_warning %}
+      <button type="button" class="btn btn-sm btn-outline-primary export-warn-btn" data-url="{{ url_for('preview.export_conversion', conversion_id=conversion.id, fmt='csv', split_desc=split_desc_param, delim=delim, dbcr_fmt=dbcr_fmt) }}">
+        Download CSV
+      </button>
+      <button type="button" class="btn btn-sm btn-primary export-warn-btn" data-url="{{ url_for('preview.export_conversion', conversion_id=conversion.id, fmt='xlsx', split_desc=split_desc_param, delim=delim, dbcr_fmt=dbcr_fmt) }}">
+        Download Excel (.xlsx)
+      </button>
+    {% else %}
+      <a href="{{ url_for('preview.export_conversion', conversion_id=conversion.id, fmt='csv', split_desc=split_desc_param, delim=delim, dbcr_fmt=dbcr_fmt) }}" class="btn btn-sm btn-outline-primary">
+        Download CSV
+      </a>
+      <a href="{{ url_for('preview.export_conversion', conversion_id=conversion.id, fmt='xlsx', split_desc=split_desc_param, delim=delim, dbcr_fmt=dbcr_fmt) }}" class="btn btn-sm btn-primary">
+        Download Excel (.xlsx)
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Detection Report & Header Detection Details -->
+<div class="collapse show mb-4" id="detectionReportCollapse">
+  <div class="row g-3">
+    {% for det in details %}
+    <div class="col-12 col-xl-6">
+      <div class="corp-card h-100">
+        <div class="corp-card-header">
+          <h2 class="h6 fw-bold mb-0">Detection Report: {{ det.worksheet_name }}</h2>
+          <span class="badge badge-soft-primary">{{ det.transaction_segments }} Segmen</span>
+        </div>
+        <div class="corp-card-body">
+          {% if det.detection_notes %}
+          <div class="alert alert-warning small py-2 mb-3">{{ det.detection_notes }}</div>
+          {% endif %}
+          <div class="table-responsive mb-3">
+            <table class="table table-sm table-bordered mb-0 small">
+              <tbody>
+                <tr><th>Worksheet</th><td class="text-end">{{ det.worksheet_name }}</td></tr>
+                <tr><th>Scanned Rows</th><td class="text-end">{{ det.scanned_rows }}</td></tr>
+                <tr><th>Headers Found</th><td class="text-end">{{ det.headers_found }}</td></tr>
+                <tr><th>Transaction Segments</th><td class="text-end">{{ det.transaction_segments }}</td></tr>
+                <tr><th>Transactions Read</th><td class="text-end fw-bold">{{ det.transactions_read }}</td></tr>
+                <tr><th>Skipped Rows (Blank + Non-Transaction)</th><td class="text-end">{{ det.blank_rows + det.non_transaction_rows }}</td></tr>
+                <tr><th>Review / Unrecognized Rows</th><td class="text-end text-warning fw-bold">{{ det.review_rows + det.unrecognized_rows }}</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          {% if det.get_unmapped_columns() %}
+          <div class="small text-muted mb-2">
+            <strong>Kolom sumber tidak dipetakan:</strong>
+            {% for u in det.get_unmapped_columns() %}
+              <span class="badge badge-soft-neutral">{{ u.col_letter }}: {{ u.source_header }}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-xl-6">
+      <div class="corp-card h-100">
+        <div class="corp-card-header">
+          <h2 class="h6 fw-bold mb-0">Header Detection Detail: {{ det.worksheet_name }}</h2>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-corp table-sm mb-0">
+            <thead>
+              <tr>
+                <th>Header No.</th>
+                <th class="text-end">Excel Row</th>
+                <th class="text-end">Matched</th>
+                <th class="text-end">Keyakinan</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for hd in det.get_header_details() %}
+              <tr>
+                <td>#{{ hd.header_no }}</td>
+                <td class="text-end">{{ hd.excel_row }}</td>
+                <td class="text-end">{{ hd.matched_headers }}</td>
+                <td class="text-end">{{ hd.confidence }}%</td>
+                <td>
+                  {% if hd.status == 'Valid' %}
+                    <span class="badge badge-soft-success">Valid</span>
+                  {% else %}
+                    <span class="badge badge-soft-warning">Review</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="text-center text-danger py-3">Tidak ada header tabel terdeteksi.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Manual Review & Re-process Panel -->
+{% if conversion.warning_count > 0 or conversion.error_count > 0 or conversion.headers_found == 0 or skipped_audits %}
+<div class="corp-card mb-4">
+  <div class="corp-card-header">
+    <div>
+      <h2 class="h6 fw-bold mb-0 text-warning">Manual Review &amp; Koreksi Pemrosesan</h2>
+      <div class="small text-muted">Periksa baris yang membutuhkan konfirmasi format tanggal, klasifikasi DB/CR, atau konfirmasi header</div>
+    </div>
+  </div>
+  <div class="corp-card-body">
+    <form method="POST" action="{{ url_for('preview.reprocess_conversion', conversion_id=conversion.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Konfirmasi Nama Bank</label>
+          <input type="text" name="bank_name" class="form-control form-control-sm" value="{{ conversion.bank_name }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Konfirmasi Format Tanggal</label>
+          <select name="date_format" class="form-select form-select-sm">
+            <option value="auto" {% if conversion.date_format_used == 'auto' %}selected{% endif %}>Otomatis</option>
+            <option value="DD/MM/YYYY" {% if conversion.date_format_used == 'DD/MM/YYYY' %}selected{% endif %}>DD/MM/YYYY</option>
+            <option value="MM/DD/YYYY" {% if conversion.date_format_used == 'MM/DD/YYYY' %}selected{% endif %}>MM/DD/YYYY</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Konfirmasi Format Nominal</label>
+          <select name="amount_format" class="form-select form-select-sm">
+            <option value="auto" {% if conversion.amount_format_used == 'auto' %}selected{% endif %}>Otomatis</option>
+            <option value="id" {% if conversion.amount_format_used == 'id' %}selected{% endif %}>1.000.000,00 (ID)</option>
+            <option value="intl" {% if conversion.amount_format_used == 'intl' %}selected{% endif %}>1,000,000.00 (Intl)</option>
+          </select>
+        </div>
+        <div class="col-md-3 text-md-end">
+          <button type="submit" class="btn btn-sm btn-primary w-100">Jalankan Ulang Pemrosesan</button>
+        </div>
+      </div>
+
+      {% if review_rows %}
+      <h3 class="h6 fw-semibold mb-2">Transaksi Membutuhkan Pemeriksaan ({{ review_rows | length }})</h3>
+      <div class="table-responsive mb-3" style="max-height: 260px;">
+        <table class="table table-sm table-bordered small mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Lokasi Sumber</th>
+              <th>Posting Date</th>
+              <th>Deskripsi</th>
+              <th>Nominal</th>
+              <th>DB/CR</th>
+              <th>Pesan Validasi</th>
+              <th>Aksi Review</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in review_rows %}
+            {% set aud = review_audits.get(r.id) %}
+            <tr>
+              <td class="text-nowrap">{{ aud.source_sheet if aud else '-' }} : R{{ aud.source_row if aud else r.row_order }}</td>
+              <td>{{ r.posting_date }}</td>
+              <td>{{ r.transaction_description }}</td>
+              <td class="text-end">{{ r.amount | format_idr }}</td>
+              <td>{{ r.db_cr }}</td>
+              <td class="text-warning">{{ r.get_validation_messages() | join('; ') }}</td>
+              <td class="text-nowrap">
+                {% if aud %}
+                <div class="form-check form-check-inline mb-0">
+                  <input class="form-check-input" type="checkbox" name="ignore_row[]" value="{{ aud.source_sheet }}::{{ aud.source_row }}">
+                  <label class="form-check-label">Abaikan</label>
+                </div>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+      {% if skipped_audits %}
+      <details class="small">
+        <summary class="fw-semibold text-muted" style="cursor:pointer;">Lihat Baris Dilewati / Non-Transaksi ({{ skipped_audits | length }}) — Konfirmasi Header atau Baris Transaksi jika ada yang terlewat</summary>
+        <div class="table-responsive mt-2" style="max-height: 240px;">
+          <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Sheet &amp; Baris</th>
+                <th>Status</th>
+                <th>Alasan</th>
+                <th>Nilai Sumber</th>
+                <th>Konfirmasi Manual</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for sa in skipped_audits %}
+              <tr>
+                <td class="text-nowrap">{{ sa.source_sheet }} : R{{ sa.source_row }}</td>
+                <td><span class="badge badge-soft-neutral">{{ sa.processing_status }}</span></td>
+                <td>{{ sa.status_reason }}</td>
+                <td class="text-truncate" style="max-width:260px;" title="{{ sa.raw_values_json }}">{{ sa.raw_values_json }}</td>
+                <td class="text-nowrap">
+                  <label class="me-2"><input type="checkbox" name="confirm_header[]" value="{{ sa.source_sheet }}::{{ sa.source_row }}"> Jadikan Header</label>
+                  <label><input type="checkbox" name="include_row[]" value="{{ sa.source_sheet }}::{{ sa.source_row }}"> Jadikan Transaksi</label>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- Master Template Data Preview -->
+<div class="corp-card">
+  <div class="corp-card-header flex-wrap">
+    <div>
+      <h2 class="h6 fw-bold mb-0">
+        Master Template Output Preview
+        {% if split_count > 0 %}
+          <span class="badge badge-soft-primary ms-1">+ {{ split_count }} Kolom Pecahan '{{ delim }}'</span>
+        {% else %}
+          (9 Kolom Standar)
+        {% endif %}
+      </h2>
+      <div class="small text-muted">Menampilkan {{ rows | length }} dari {{ total_filtered }} transaksi (kolom ke-4 sengaja kosong sesuai Master Template)</div>
+    </div>
+
+    <form method="GET" action="{{ url_for('preview.preview_conversion', conversion_id=conversion.id) }}" class="d-flex flex-wrap align-items-center gap-2">
+      {% set next_dbcr = 'raw' if dbcr_fmt == 'standard' else 'standard' %}
+      <a href="{{ url_for('preview.preview_conversion', conversion_id=conversion.id, q=q, db_cr=db_cr_filter, status=status_filter, date=date_filter, split_desc=split_desc_param, delim=delim, dbcr_fmt=next_dbcr) }}"
+         class="btn btn-sm {% if dbcr_fmt == 'raw' %}btn-secondary-accent{% else %}btn-outline-secondary{% endif %}">
+        {% if dbcr_fmt == 'raw' %}DB/CR: Asli (D/K){% else %}DB/CR: Standar (DB/CR){% endif %}
+      </a>
+      <input type="hidden" name="dbcr_fmt" value="{{ dbcr_fmt }}">
+      {% if has_delim %}
+        {% set next_split = '0' if use_split else '1' %}
+        <a href="{{ url_for('preview.preview_conversion', conversion_id=conversion.id, q=q, db_cr=db_cr_filter, status=status_filter, date=date_filter, split_desc=next_split, delim=delim, dbcr_fmt=dbcr_fmt) }}"
+           class="btn btn-sm {% if use_split %}btn-secondary-accent{% else %}btn-outline-secondary{% endif %}">
+          {% if use_split %}Pisah '{{ delim }}': Aktif (9 Kolom Asli){% else %}Pisah '{{ delim }}' Setelah Description{% endif %}
+        </a>
+        <input type="hidden" name="split_desc" value="{{ split_desc_param }}">
+        <input type="hidden" name="delim" value="{{ delim }}">
+      {% endif %}
+      <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Cari deskripsi / jurnal..." style="width:180px;">
+      <select name="db_cr" class="form-select form-select-sm" style="width:110px;">
+        <option value="">Semua DB/CR</option>
+        <option value="DB" {% if db_cr_filter == 'DB' %}selected{% endif %}>DB</option>
+        <option value="CR" {% if db_cr_filter == 'CR' %}selected{% endif %}>CR</option>
+        <option value="UNKNOWN" {% if db_cr_filter == 'UNKNOWN' %}selected{% endif %}>Kosong</option>
+      </select>
+      <select name="status" class="form-select form-select-sm" style="width:120px;">
+        <option value="">Semua Status</option>
+        <option value="Valid" {% if status_filter == 'Valid' %}selected{% endif %}>Valid</option>
+        <option value="Warning" {% if status_filter == 'Warning' %}selected{% endif %}>Warning</option>
+        <option value="Error" {% if status_filter == 'Error' %}selected{% endif %}>Error</option>
+      </select>
+      <input type="text" name="date" value="{{ date_filter }}" class="form-control form-control-sm" placeholder="DD/MM/YYYY" style="width:120px;">
+      <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-corp table-hover mb-0">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Posting Date</th>
+          <th>Effective Date</th>
+          <th>Branch</th>
+          <th class="col-separator-empty" title="Kolom ke-4 Kosong Wajib"></th>
+          <th>Journal</th>
+          <th>Transaction Description</th>
+          {% for sh in split_headers %}
+          <th class="bg-primary bg-opacity-10 text-primary">{{ sh }}</th>
+          {% endfor %}
+          <th class="text-end">Amount</th>
+          <th class="text-center">DB/CR</th>
+          <th class="text-end">Balance</th>
+          <th>Validasi &amp; Audit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if rows %}
+          {% for r in rows %}
+          {% set aud = audit_map.get(r.id) %}
+          <tr class="{% if r.validation_status == 'Warning' %}table-warning{% elif r.validation_status == 'Error' %}table-danger{% endif %}">
+            <td class="text-muted small">{{ r.row_order }}</td>
+            <td class="text-nowrap">{{ r.posting_date }}</td>
+            <td class="text-nowrap">{{ r.effective_date }}</td>
+            <td>{{ r.branch }}</td>
+            <td class="col-separator-empty"></td>
+            <td>{{ r.journal }}</td>
+            <td style="min-width:220px;">{{ r.transaction_description }}</td>
+            {% if split_count > 0 %}
+              {% for part in row_splits.get(r.id, []) %}
+              <td class="small" style="min-width:140px;">{{ part }}</td>
+              {% endfor %}
+            {% endif %}
+            <td class="text-end amount-cell">{{ r.amount | format_idr }}</td>
+            <td class="text-center">
+              {% set disp_dc = display_dbcr_map.get(r.id, r.db_cr) %}
+              {% if r.db_cr == 'DB' %}
+                <span class="badge badge-soft-danger">{{ disp_dc }}</span>
+              {% elif r.db_cr == 'CR' %}
+                <span class="badge badge-soft-success">{{ disp_dc }}</span>
+              {% else %}
+                <span class="badge badge-soft-warning">{{ disp_dc or '?' }}</span>
+              {% endif %}
+            </td>
+            <td class="text-end amount-cell">{{ r.balance | format_idr }}</td>
+            <td class="small">
+              {% if r.validation_status == 'Valid' %}
+                <span class="badge badge-soft-success">Valid</span>
+              {% else %}
+                <span class="badge badge-soft-warning">{{ r.validation_status }}</span>
+                <div class="text-muted mt-1" style="font-size:0.75rem;">{{ r.get_validation_messages() | join('; ') }}</div>
+              {% endif %}
+              {% if aud %}
+              <div class="text-muted" style="font-size:0.72rem;">{{ aud.source_sheet }}:R{{ aud.source_row }} (Seg {{ aud.source_segment }})</div>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="{{ 11 + split_count }}" class="text-center py-5 text-muted">Tidak ada data transaksi yang cocok dengan filter saat ini.</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if total_pages > 1 %}
+  <div class="corp-card-body border-top d-flex justify-content-between align-items-center">
+    <div class="small text-muted">Halaman {{ page }} dari {{ total_pages }}</div>
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('preview.preview_conversion', conversion_id=conversion.id, page=page-1, q=q, db_cr=db_cr_filter, status=status_filter, date=date_filter, split_desc=split_desc_param, delim=delim, dbcr_fmt=dbcr_fmt) }}">Prev</a>
+        </li>
+        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('preview.preview_conversion', conversion_id=conversion.id, page=page+1, q=q, db_cr=db_cr_filter, status=status_filter, date=date_filter, split_desc=split_desc_param, delim=delim, dbcr_fmt=dbcr_fmt) }}">Next</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Warning Modal Before Export -->
+<div class="modal fade" id="exportWarningModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold text-warning">Peringatan Data Perlu Diperiksa</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">Terdapat <strong>{{ conversion.warning_count }} transaksi Warning</strong> dan <strong>{{ conversion.error_count }} transaksi Error</strong> pada hasil konversi ini.</p>
+        <p class="small text-muted mb-0">Transaksi berstatus Warning tetap disertakan pada file ekspor sesuai prinsip integritas data. Apakah Anda ingin tetap mengunduh file?</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Periksa Dulu</button>
+        <a id="confirmExportLink" href="#" class="btn btn-primary">Tetap Unduh</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const warnModalEl = document.getElementById("exportWarningModal");
+  if (warnModalEl) {
+    const warnModal = new bootstrap.Modal(warnModalEl);
+    const confirmLink = document.getElementById("confirmExportLink");
+    document.querySelectorAll(".export-warn-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        confirmLink.href = btn.getAttribute("data-url");
+        warnModal.show();
+      });
+    });
+    confirmLink.addEventListener("click", () => warnModal.hide());
+  }
+</script>
+{% endblock %}

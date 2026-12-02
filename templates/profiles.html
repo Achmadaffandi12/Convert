@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}Bank Format Profiles - Bank Statement Converter{% endblock %}
+{% block page_title %}Bank Format Profiles{% endblock %}
+{% block page_subtitle %}Kelola konfigurasi format bank untuk pengenalan header &amp; mapping otomatis{% endblock %}
+
+{% block content %}
+{% if test_result %}
+<div class="corp-card mb-4 border-primary">
+  <div class="corp-card-header bg-primary bg-opacity-10">
+    <div>
+      <h2 class="h6 fw-bold mb-0">Hasil Pengujian Profil: {{ test_result.profile.bank_name }} — {{ test_result.profile.profile_name }}</h2>
+      <div class="small text-muted">File uji: {{ test_result.filename }}</div>
+    </div>
+    <a href="{{ url_for('profiles.profiles_list') }}" class="btn btn-sm btn-outline-secondary">Tutup Hasil Uji</a>
+  </div>
+  <div class="corp-card-body">
+    {% for sr in test_result.sheets %}
+    <div class="border rounded-3 p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong>Worksheet: {{ sr.sheet_name }}</strong>
+        {% if sr.match.is_confident %}
+          <span class="badge badge-soft-success">Cocok ({{ sr.match.confidence }}%)</span>
+        {% else %}
+          <span class="badge badge-soft-warning">Kecocokan {{ sr.match.confidence }}%</span>
+        {% endif %}
+      </div>
+      {% if sr.match.warning_message %}
+      <div class="small text-danger mb-2">{{ sr.match.warning_message }}</div>
+      {% endif %}
+      <div class="small text-muted mb-2">Header ditemukan: <strong>{{ sr.headers | length }}</strong></div>
+      {% if sr.headers %}
+      <ul class="small mb-0">
+        {% for hd in sr.headers %}
+        <li>Header #{{ hd.header_no }} di Baris Excel {{ hd.excel_row }} — {{ hd.matched_headers }} kolom cocok ({{ hd.status }})</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="small text-muted">Total {{ profiles | length }} profil tersimpan di database.</div>
+  <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#newProfileModal">
+    + Buat Profil Baru
+  </button>
+</div>
+
+<div class="row g-3">
+  {% for p in profiles %}
+  {% set cfg = p.get_header_config() %}
+  <div class="col-12 col-xl-6">
+    <div class="corp-card h-100">
+      <div class="corp-card-header">
+        <div>
+          <div class="d-flex align-items-center gap-2">
+            <h2 class="h6 fw-bold mb-0">{{ p.bank_name }}</h2>
+            {% if p.is_default %}
+              <span class="badge badge-soft-primary">Default</span>
+            {% endif %}
+            {% if p.is_active %}
+              <span class="badge badge-soft-success">Aktif</span>
+            {% else %}
+              <span class="badge badge-soft-neutral">Nonaktif</span>
+            {% endif %}
+          </div>
+          <div class="small text-muted">{{ p.profile_name }}</div>
+        </div>
+        <a href="{{ url_for('mapping.header_configuration', profile_id=p.id) }}" class="btn btn-sm btn-outline-primary">Edit Header &amp; Mapping</a>
+      </div>
+
+      <div class="corp-card-body">
+        <p class="small text-muted mb-3">{{ p.description or 'Tidak ada deskripsi profil.' }}</p>
+        <div class="row g-2 small mb-3">
+          <div class="col-4"><strong>Tanggal:</strong> {{ p.date_format }}</div>
+          <div class="col-4"><strong>Nominal:</strong> {{ p.amount_format }}</div>
+          <div class="col-4"><strong>DB/CR:</strong> {{ p.get_debit_credit_rules().get('mode', 'auto') }}</div>
+        </div>
+
+        <div class="table-responsive mb-3" style="max-height: 165px;">
+          <table class="table table-sm table-bordered small mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Source Header</th>
+                <th>Target Master</th>
+                <th class="text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for h in cfg.get('headers', []) %}
+              <tr>
+                <td>{{ h.source_name }}</td>
+                <td>{{ h.target_name }}</td>
+                <td class="text-center">
+                  {% if h.required %}<span class="badge badge-soft-danger">Wajib</span>{% else %}<span class="badge badge-soft-neutral">Opsional</span>{% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center pt-2 border-top">
+          <form method="POST" action="{{ url_for('profiles.test_profile_route', profile_id=p.id) }}" enctype="multipart/form-data" class="d-flex align-items-center gap-1">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="file" name="sample_file" accept=".xlsx,.xls,.csv" class="form-control form-control-sm" style="max-width:190px;" required>
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Uji</button>
+          </form>
+
+          <div class="d-flex flex-wrap gap-1">
+            <form method="POST" action="{{ url_for('profiles.duplicate_profile_route', profile_id=p.id) }}" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-secondary">Duplikasi</button>
+            </form>
+            <form method="POST" action="{{ url_for('profiles.toggle_profile_route', profile_id=p.id) }}" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-secondary">{% if p.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button>
+            </form>
+            {% if not p.is_default %}
+            <form method="POST" action="{{ url_for('profiles.set_default_profile_route', profile_id=p.id) }}" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-primary">Jadikan Default</button>
+            </form>
+            {% endif %}
+            <form method="POST" action="{{ url_for('profiles.delete_profile_route', profile_id=p.id) }}" class="d-inline" onsubmit="return confirm('Hapus profil bank ini?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Hapus</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Modal Create New Profile -->
+<div class="modal fade" id="newProfileModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="{{ url_for('profiles.create_new_profile') }}" class="modal-content">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Buat Bank Format Profile Baru</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body d-grid gap-3">
+        <div>
+          <label class="form-label small fw-semibold">Nama Bank</label>
+          <input type="text" name="bank_name" class="form-control" required placeholder="Contoh: Bank CIMB Niaga">
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Nama Profil</label>
+          <input type="text" name="profile_name" class="form-control" required placeholder="Contoh: CIMB BizChannel Statement">
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Deskripsi</label>
+          <input type="text" name="description" class="form-control" placeholder="Keterangan singkat format rekening">
+        </div>
+        <div class="row g-2">
+          <div class="col-4">
+            <label class="form-label small fw-semibold">Format Tanggal</label>
+            <select name="date_format" class="form-select form-select-sm">
+              <option value="auto">Otomatis</option>
+              <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+              <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="form-label small fw-semibold">Format Nominal</label>
+            <select name="amount_format" class="form-select form-select-sm">
+              <option value="auto">Otomatis</option>
+              <option value="id">ID (1.000,00)</option>
+              <option value="intl">Intl (1,000.00)</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="form-label small fw-semibold">Konvensi DB/CR</label>
+            <select name="dc_mode" class="form-select form-select-sm">
+              <option value="db_cr_column">Kolom DB/CR</option>
+              <option value="split_columns">Debit/Credit Pisah</option>
+              <option value="signed_amount">Nominal (+/-)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Nama Worksheet Opsional</label>
+          <input type="text" name="sheet_name" class="form-control form-control-sm" placeholder="Contoh: Statement">
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="is_default" id="newProfDefault">
+          <label class="form-check-label small" for="newProfDefault">Jadikan profil default</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan &amp; Atur Header</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

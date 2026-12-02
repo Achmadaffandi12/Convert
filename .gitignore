@@ -1,0 +1,16 @@
+# Python & Virtual Environment
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+
+# Runtime data, uploads, exports, logs & local SQLite DB (DO NOT commit private bank data!)
+database/*.db
+database/*.sqlite*
+uploads/*
+exports/*
+logs/*
+!uploads/.gitkeep
+!exports/.gitkeep
+!logs/.gitkeep

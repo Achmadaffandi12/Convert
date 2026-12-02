@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} - Bank Statement Converter{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}Penanganan Kesalahan Aplikasi{% endblock %}
+
+{% block content %}
+<div class="corp-card p-4 p-md-5 text-center mx-auto" style="max-width: 620px;">
+  <div class="rounded-circle bg-danger bg-opacity-10 text-danger d-inline-flex align-items-center justify-content-center mb-3" style="width:64px;height:64px;">
+    <i data-lucide="alert-triangle" style="width:32px;height:32px;"></i>
+  </div>
+  <h2 class="h4 fw-bold mb-2">{{ title }}</h2>
+  <p class="text-muted mb-3">{{ message }}</p>
+  {% if hint %}
+  <div class="alert alert-light border text-start small mb-4">
+    <strong>Saran Perbaikan:</strong> {{ hint }}
+  </div>
+  {% endif %}
+  <div class="d-flex justify-content-center gap-2">
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-primary">Kembali ke Dashboard</a>
+    <a href="{{ url_for('upload.upload_page') }}" class="btn btn-outline-secondary">Upload Ulang</a>
+  </div>
+</div>
+{% endblock %}
